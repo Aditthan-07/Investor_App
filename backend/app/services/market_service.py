@@ -148,7 +148,7 @@ class MarketService:
 
             self.set_cache(cache_key, result, ttl=settings.CACHE_DEFAULT_TTL)
             return result
-        except Exception as e:
+        except Exception:
             # Fallback stub with synthetic continuity
             base = TICKER_BASELINES.get(clean_ticker, {"name": default_names.get(clean_ticker, clean_ticker), "price": 1450.0, "change_pct": 1.20})
             fallback = {
