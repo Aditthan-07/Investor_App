@@ -1,10 +1,8 @@
 import time
 import math
-import asyncio
 from typing import Dict, List, Optional, Tuple, Any
 import requests
 import xml.etree.ElementTree as ET
-import pandas as pd
 import numpy as np
 import yfinance as yf
 from textblob import TextBlob

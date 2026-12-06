@@ -1,4 +1,3 @@
-from typing import Tuple, List, Dict
 from app.schemas.all_schemas import HealthEvaluationOut, RadarMetric
 
 class HealthService:

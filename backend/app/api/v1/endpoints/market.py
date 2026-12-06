@@ -1,4 +1,4 @@
-from typing import List, Dict, Any
+from typing import List
 from fastapi import APIRouter, Query, Body
 from app.schemas.all_schemas import StockQuote, NiftyUpdate, SentimentOut, NormalizedHistorySeries
 from app.services.market_service import market_service
