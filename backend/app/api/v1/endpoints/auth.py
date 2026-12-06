@@ -10,8 +10,9 @@ router = APIRouter()
 
 @router.post("/register", response_model=Token, status_code=status.HTTP_201_CREATED)
 async def register(payload: UserRegister, db: AsyncSession = Depends(get_db)):
+    normalized_email = payload.email.strip().lower()
     # Check if user already exists
-    stmt = select(User).where(User.email == payload.email)
+    stmt = select(User).where(User.email == normalized_email)
     res = await db.execute(stmt)
     existing_user = res.scalars().first()
     if existing_user:
@@ -21,7 +22,7 @@ async def register(payload: UserRegister, db: AsyncSession = Depends(get_db)):
         )
 
     new_user = User(
-        email=payload.email,
+        email=normalized_email,
         hashed_password=get_password_hash(payload.password),
         full_name=payload.full_name
     )
@@ -38,7 +39,8 @@ async def register(payload: UserRegister, db: AsyncSession = Depends(get_db)):
 
 @router.post("/login", response_model=Token)
 async def login(payload: UserLogin, db: AsyncSession = Depends(get_db)):
-    stmt = select(User).where(User.email == payload.email)
+    normalized_email = payload.email.strip().lower()
+    stmt = select(User).where(User.email == normalized_email)
     res = await db.execute(stmt)
     user = res.scalars().first()
     if not user or not verify_password(payload.password, user.hashed_password):

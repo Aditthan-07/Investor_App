@@ -1,3 +1,4 @@
+from unittest.mock import patch
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
@@ -6,6 +7,7 @@ from app.core.database import init_db
 from app.services.health_service import health_service
 from app.services.ml_service import ml_service
 from app.services.chat_service import chat_service
+from app.services.market_service import market_service
 
 @pytest_asyncio.fixture(autouse=True)
 async def setup_database():
@@ -66,16 +68,23 @@ def test_ml_risk_prediction_guardrail():
 
 # ================= CHAT SERVICE (NO LEAKY GLOBALS) =================
 def test_chat_stateless_intent():
-    res1 = chat_service.process_message("What is TCS stock price?")
-    assert res1["intent"] == "price"
-    assert "TCS" in res1["reply"]
+    fake_quote = {"ticker": "TCS.NS", "company_name": "Tata Consultancy Services", "current_price": 4120.75, "two_week_change_pct": 0.85, "currency": "INR", "history": []}
+    fake_sentiment = {"sentiment_tag": "Bullish", "score": 0.45, "headlines": [{"title": "NIFTY hits fresh highs", "source": "Test"}]}
+    fake_nifty = {"price": 24857.3, "change_pct": 0.92, "summary": "NIFTY 50 steady."}
 
-    res2 = chat_service.process_message("Analyze my finances: salary 9L, credit 750, loan no")
-    assert res2["intent"] == "health"
-    assert "Financial Assessment" in res2["reply"]
+    with patch.object(market_service, "fetch_stock_quote", return_value=fake_quote), \
+         patch.object(market_service, "get_market_sentiment", return_value=fake_sentiment), \
+         patch.object(market_service, "get_nifty_update", return_value=fake_nifty):
+        res1 = chat_service.process_message("What is TCS stock price?")
+        assert res1["intent"] == "price"
+        assert "TCS" in res1["reply"]
 
-    res3 = chat_service.process_message("Current market sentiment")
-    assert res3["intent"] == "sentiment"
+        res2 = chat_service.process_message("Analyze my finances: salary 9L, credit 750, loan no")
+        assert res2["intent"] == "health"
+        assert "Financial Assessment" in res2["reply"]
+
+        res3 = chat_service.process_message("Current market sentiment")
+        assert res3["intent"] == "sentiment"
 
 # ================= API INTEGRATION TESTS =================
 @pytest.mark.asyncio
@@ -125,14 +134,89 @@ async def test_health_api():
 
 @pytest.mark.asyncio
 async def test_recommend_api():
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        res = await ac.post("/api/v1/recommend/", json={
-            "risk_tolerance": "Medium",
-            "salary_inr": 700000,
-            "has_loan": False
-        })
+    fake_quote = {"ticker": "TCS.NS", "company_name": "Tata Consultancy Services", "current_price": 4120.75, "two_week_change_pct": 0.85, "currency": "INR", "history": []}
+    with patch.object(market_service, "fetch_stock_quote", return_value=fake_quote):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            res = await ac.post("/api/v1/recommend/", json={
+                "risk_tolerance": "Medium",
+                "salary_inr": 700000,
+                "has_loan": False
+            })
         assert res.status_code == 200
         data = res.json()
         assert data["risk_profile"] in ["Safe", "Moderate", "Aggressive"]
         assert len(data["recommended_stocks"]) > 0
         assert "Large & Mid Cap Equities" in data["target_asset_allocation"]
+
+
+@pytest.mark.asyncio
+async def test_auth_case_insensitive_and_unauthorized():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        import time
+        base_email = f"CaseTest_{int(time.time() * 1000)}@FinSight.App"
+        password = "SecurePassword123!"
+
+        reg_res = await ac.post("/api/v1/auth/register", json={
+            "email": base_email,
+            "password": password,
+            "full_name": "Case Test"
+        })
+        assert reg_res.status_code == 201
+        assert reg_res.json()["user"]["email"] == base_email.lower()
+
+        dup_res = await ac.post("/api/v1/auth/register", json={
+            "email": base_email.lower(),
+            "password": password,
+            "full_name": "Case Test"
+        })
+        assert dup_res.status_code == 400
+
+        login_res = await ac.post("/api/v1/auth/login", json={
+            "email": base_email.upper(),
+            "password": password
+        })
+        assert login_res.status_code == 200
+
+        unauth_res = await ac.get("/api/v1/auth/me")
+        assert unauth_res.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_watchlist_lifecycle_and_ticker_normalization():
+    fake_quote = {"ticker": "TCS.NS", "company_name": "Tata Consultancy Services", "current_price": 4120.75, "two_week_change_pct": 0.85, "currency": "INR", "history": []}
+    with patch.object(market_service, "fetch_stock_quote", return_value=fake_quote):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            import time
+            email = f"wl_{int(time.time() * 1000)}@finsight.app"
+            reg_res = await ac.post("/api/v1/auth/register", json={
+                "email": email,
+                "password": "SecurePassword123!",
+                "full_name": "Watchlist Tester"
+            })
+            headers = {"Authorization": f"Bearer {reg_res.json()['access_token']}"}
+
+            add_res = await ac.post("/api/v1/watchlist/", json={"ticker": "tcs"}, headers=headers)
+            assert add_res.status_code == 201
+            assert add_res.json()["ticker"] == "TCS.NS"
+
+            list_res = await ac.get("/api/v1/watchlist/", headers=headers)
+            assert list_res.status_code == 200
+            assert len(list_res.json()) == 1
+
+            del_res = await ac.delete("/api/v1/watchlist/tcs", headers=headers)
+            assert del_res.status_code == 204
+
+            del_again = await ac.delete("/api/v1/watchlist/TCS", headers=headers)
+            assert del_again.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_market_search_and_chat_endpoint():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        search_res = await ac.get("/api/v1/market/search", params={"q": "TCS"})
+        assert search_res.status_code == 200
+        assert any(item["ticker"] == "TCS.NS" for item in search_res.json())
+
+        chat_res = await ac.post("/api/v1/chat/message", json={"message": "Hello FinSight"})
+        assert chat_res.status_code == 200
+        assert chat_res.json()["intent"] == "greeting"

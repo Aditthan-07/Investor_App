@@ -11,6 +11,14 @@ from app.services.ml_service import TICKER_METADATA
 
 router = APIRouter()
 
+
+def _normalize_ticker(ticker: str) -> str:
+    """Normalize plain NSE symbols by appending `.NS` unless a suffix is already present."""
+    clean = ticker.strip().upper()
+    if clean.endswith(".NS") or "." in clean or "^" in clean or "=" in clean:
+        return clean
+    return f"{clean}.NS"
+
 @router.get("/", response_model=List[WatchlistItemOut])
 async def get_watchlist(
     user_id: str = Depends(get_current_user_required),
@@ -41,8 +49,7 @@ async def add_to_watchlist(
     user_id: str = Depends(get_current_user_required),
     db: AsyncSession = Depends(get_db)
 ):
-    clean_ticker = payload.ticker.strip().upper()
-    formatted = clean_ticker if (clean_ticker.endswith(".NS") or "." in clean_ticker or "^" in clean_ticker or "=" in clean_ticker) else f"{clean_ticker}.NS"
+    formatted = _normalize_ticker(payload.ticker)
 
     # Check if already in watchlist
     stmt = select(Watchlist).where(Watchlist.user_id == user_id, Watchlist.ticker == formatted)
@@ -77,8 +84,8 @@ async def remove_from_watchlist(
     user_id: str = Depends(get_current_user_required),
     db: AsyncSession = Depends(get_db)
 ):
-    clean = ticker.strip().upper()
-    stmt = select(Watchlist).where(Watchlist.user_id == user_id, Watchlist.ticker == clean)
+    formatted = _normalize_ticker(ticker)
+    stmt = select(Watchlist).where(Watchlist.user_id == user_id, Watchlist.ticker == formatted)
     res = await db.execute(stmt)
     item = res.scalars().first()
     if not item:
