@@ -1,5 +1,5 @@
 import re
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from rapidfuzz import fuzz
 from app.services.market_service import market_service
 from app.services.health_service import health_service

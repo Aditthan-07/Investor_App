@@ -1,9 +1,7 @@
 import os
 import joblib
-import numpy as np
 import pandas as pd
-from typing import Dict, List, Tuple
-from app.schemas.all_schemas import RecommendOut, StockRecommendation
+from typing import Dict, Tuple
 
 # Static corporate metadata dictionary
 TICKER_METADATA = {
