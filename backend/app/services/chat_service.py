@@ -55,7 +55,6 @@ class ChatService:
         clean_text = message.strip()
         lower_text = clean_text.lower()
         intent = self.detect_intent(clean_text)
-        extracted = {}
 
         if "hack override" in lower_text:
             return {
