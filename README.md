@@ -41,15 +41,21 @@ An institutional-grade wealth management and solvency intelligence platform buil
 ```text
 ├── apps/
 │   ├── mobile/          # Expo SDK 51 / React Native client
-│   └── web/             # Next.js desktop portal
+│   └── web/             # Next.js 14 desktop portal
 ├── backend/
 │   ├── app/
-│   │   ├── api/v1/      # REST API endpoints (health, recommend, market, chat)
+│   │   ├── api/v1/      # REST API endpoints (auth, health, recommend, market, watchlist, chat)
+│   │   ├── core/        # Settings, async SQLite/Postgres DB, JWT & Argon2 security
 │   │   ├── services/    # Solvency radar, ML model, and yfinance cache
-│   │   └── schemas/     # Pydantic validation contracts
-│   └── main.py          # FastAPI server entry point
+│   │   ├── schemas/     # Pydantic validation contracts
+│   │   └── main.py      # FastAPI server entry point
+│   ├── tests/           # Pytest unit and API integration tests
+│   ├── .env.example     # Sample backend environment configuration
+│   └── pytest.ini       # Pytest asyncio configuration
 ├── docs/assets/         # Application screenshots and diagrams
-└── backend/             # Quantitative microservices & ML models
+├── CONTRIBUTING.md      # Local setup & pull request workflow
+├── SECURITY.md          # Security reporting & deployment guidance
+└── LICENSE              # MIT License
 ```
 
 
@@ -66,7 +72,12 @@ python -m venv venv
 
 # Install dependencies and start server
 pip install -r requirements.txt
+cp .env.example .env
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# Run automated backend tests and lint checks
+python -m pytest tests/test_backend.py -v
+ruff check --select E9,F app tests
 ```
 
 - API Docs: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
@@ -101,22 +112,27 @@ npx expo start --tunnel
 | Method | Endpoint | Description |
 | :---: | :--- | :--- |
 | `GET` | `/healthz` | Microservice liveness & readiness probe |
-| `POST` | `/api/v1/health` | Audits personal solvency metrics & returns 5-axis polygon scores |
+| `POST` | `/api/v1/auth/register` & `/login` | Case-insensitive user registration & JWT login |
+| `POST` | `/api/v1/health/evaluate` | Audits personal solvency metrics & returns 5-axis polygon scores |
 | `POST` | `/api/v1/recommend/` | Predicts ML risk tier & delivers tailored equity basket allocations |
 | `GET` | `/api/v1/market/nifty` | Real-time NIFTY 50 quote, intraday delta, and 14-day sparkline wave |
-| `POST` | `/api/v1/chat` | Context-aware AI Co-Pilot financial conversation engine |
+| `GET/POST/DELETE` | `/api/v1/watchlist/` | Authenticated NSE ticker watchlist management |
+| `POST` | `/api/v1/chat/message` | Context-aware AI Co-Pilot financial conversation engine |
 
 
 ---
 
 ## Configuration & Tech Stack
 
-### Environment (`.env.example`)
+### Environment (`backend/.env.example`)
 ```env
-PORT=8000
-ENVIRONMENT=production
-CORS_ORIGINS=["http://localhost:8081","http://localhost:3000"]
-CACHE_TTL_SECONDS=300
+SECRET_KEY=replace_with_a_strong_random_secret_key
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=10080
+DATABASE_URL=sqlite+aiosqlite:///./finsight.db
+REDIS_URL=redis://localhost:6379/0
+CACHE_DEFAULT_TTL=180
+CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:8081,http://localhost:19006
 ```
 
 ### Technology Summary
@@ -144,6 +160,7 @@ CACHE_TTL_SECONDS=300
 ## License & Attribution
 
 - **Repository:** [Aditthan-07/Investor_App](https://github.com/Aditthan-07/Investor_App)
+- **Contributing & Security:** See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 - **License:** Open-source under the [MIT License](LICENSE).
 
 > **Disclaimer:** FinSight AI is an algorithmic decision-support tool created for educational and quantitative research purposes. It does not provide SEBI-registered investment advice. All financial market trading entails risk of capital loss.
