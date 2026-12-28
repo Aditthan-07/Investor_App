@@ -220,3 +220,46 @@ async def test_market_search_and_chat_endpoint():
         chat_res = await ac.post("/api/v1/chat/message", json={"message": "Hello FinSight"})
         assert chat_res.status_code == 200
         assert chat_res.json()["intent"] == "greeting"
+
+
+@pytest.mark.asyncio
+async def test_health_history_persistence_and_risk_normalization():
+    # Normalize whitespace/None inputs safely without AttributeError
+    tier_ws, conf_ws, _, _ = ml_service.predict(risk_tolerance="  low ", salary_inr=700000, has_loan=False)
+    assert tier_ws == "Safe"
+    assert 0.0 < conf_ws <= 1.0
+
+    tier_none, _, _, _ = ml_service.predict(risk_tolerance=None, salary_inr=700000, has_loan=False)
+    assert tier_none in ["Safe", "Moderate", "Aggressive"]
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        unauth_res = await ac.get("/api/v1/health/history")
+        assert unauth_res.status_code == 401
+
+        import time
+        email = f"hist_{int(time.time() * 1000)}@finsight.app"
+        reg_res = await ac.post("/api/v1/auth/register", json={
+            "email": email,
+            "password": "SecurePassword123!",
+            "full_name": "History Tester"
+        })
+        headers = {"Authorization": f"Bearer {reg_res.json()['access_token']}"}
+
+        eval_res = await ac.post(
+            "/api/v1/health/evaluate",
+            json={
+                "salary_inr": 1200000,
+                "credit_score": 780,
+                "has_loan": False,
+                "loan_amount": 0,
+                "emergency_fund": True
+            },
+            headers=headers
+        )
+        assert eval_res.status_code == 200
+
+        hist_res = await ac.get("/api/v1/health/history", headers=headers)
+        assert hist_res.status_code == 200
+        history = hist_res.json()
+        assert len(history) >= 1
+        assert history[0]["health_tier"] == "Good"

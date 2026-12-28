@@ -80,7 +80,8 @@ class MLService:
     ) -> Tuple[str, float, Dict[str, float], str]:
         # Encode features
         risk_map = {"Low": 1, "Medium": 2, "High": 3}
-        risk_code = risk_map.get(risk_tolerance.capitalize(), 2)
+        normalized_risk = str(risk_tolerance or "Medium").strip().capitalize()
+        risk_code = risk_map.get(normalized_risk, 2)
 
         # Salary tier: 1 (< 4L), 2 (4L-12L), 3 (> 12L)
         sal = max(0.0, float(salary_inr))
