@@ -217,6 +217,14 @@ async def test_market_search_and_chat_endpoint():
         assert search_res.status_code == 200
         assert any(item["ticker"] == "TCS.NS" for item in search_res.json())
 
+        custom_ws = await ac.get("/api/v1/market/search", params={"q": "  tata power "})
+        assert custom_ws.status_code == 200
+        assert custom_ws.json()[0]["ticker"] == "TATAPOWER.NS"
+
+        invalid_sym = await ac.get("/api/v1/market/search", params={"q": "<script>bad"})
+        assert invalid_sym.status_code == 200
+        assert invalid_sym.json() == []
+
         chat_res = await ac.post("/api/v1/chat/message", json={"message": "Hello FinSight"})
         assert chat_res.status_code == 200
         assert chat_res.json()["intent"] == "greeting"

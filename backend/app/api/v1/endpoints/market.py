@@ -1,3 +1,4 @@
+import re
 from typing import List
 from fastapi import APIRouter, Query, Body
 from app.schemas.all_schemas import StockQuote, NiftyUpdate, SentimentOut, NormalizedHistorySeries
@@ -41,11 +42,13 @@ async def search_stocks(q: str = Query(default="")):
             })
             
     if not results and query:
-        # Allow searching custom NSE ticker
-        formatted_ticker = query if (query.endswith(".NS") or "." in query or "^" in query) else f"{query}.NS"
-        results.append({
-            "ticker": formatted_ticker,
-            "company_name": f"{query} (NSE)"
-        })
+        # Allow searching custom NSE ticker after stripping internal whitespace
+        clean_sym = query.replace(" ", "")
+        if re.fullmatch(r"[A-Z0-9.\-^]{1,20}", clean_sym):
+            formatted_ticker = clean_sym if (clean_sym.endswith(".NS") or "." in clean_sym or "^" in clean_sym) else f"{clean_sym}.NS"
+            results.append({
+                "ticker": formatted_ticker,
+                "company_name": f"{clean_sym} (NSE)"
+            })
         
     return results[:10]
